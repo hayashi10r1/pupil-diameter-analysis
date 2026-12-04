@@ -117,11 +117,13 @@ cfg.skipSyncTests = true;
 
 ### 全体の時系列グラフ
 
-`plot_pupil_timeseries` は右眼瞳孔径を分単位の時系列として表示します。23分程度の記録を見やすくするため、横1600×縦700の横長ウィンドウで表示します。
+`plot_pupil_timeseries` は両眼の瞳孔径を分単位の時系列として表示し、左右眼の瞳孔径データとグラフをまとめて保存します。両眼が有効なときは平均、片眼のみ有効なときはその値を表示します。横1600×縦700の横長ウィンドウで表示します。
 
 ```matlab
 plot_pupil_timeseries
 ```
+
+選択した実験データと同じ場所に `被験者コード_生成日時` のフォルダを作成します。中には左右眼の瞳孔径を2列で記録した `pupil_diameter.csv`、グラフと同じ両眼データを1列にした `bilateral_pupil_diameter.csv`、グラフの `pupil_timeseries.png`・`pupil_timeseries.fig` を保存します。CSVには時刻は含まれません。被験者コードは記録データの `metadata.participantId` または `cfg.participantId` を使います。
 
 ### 色ごとの瞳孔径グラフ
 
@@ -135,7 +137,7 @@ plot_pupil_windows_by_color
 
 ### 瞳孔径CSVの書き出し
 
-`export_pupil_diameter` は左右眼の瞳孔径だけをCSVの2列として出力します。時刻や試行情報は含まれないため、刺激別解析や周波数解析には、CSVではなく元のMATファイルを使用してください。
+`plot_pupil_timeseries` でグラフと左右眼CSVをまとめて出力できます。従来の `export_pupil_diameter` も左右眼CSVのみの出力に引き続き使用できます。CSVには時刻や試行情報が含まれないため、刺激別解析や周波数解析には元のMATファイルを使用してください。
 
 ```matlab
 export_pupil_diameter
