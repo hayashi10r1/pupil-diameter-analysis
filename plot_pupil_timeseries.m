@@ -36,15 +36,22 @@ validTime = isfinite(timestampsUS);
 assert(any(validTime), 'No valid timestamps were found.');
 timeMinutes = (timestampsUS - timestampsUS(find(validTime, 1, 'first'))) ./ (60 * 1e6);
 
+% 他の解析と同じく、両眼が有効なら平均し、片眼だけ有効ならその値を使います。
+pupilMM = leftPupilMM;
+bothValid = isfinite(leftPupilMM) & isfinite(rightPupilMM);
+rightOnly = ~isfinite(leftPupilMM) & isfinite(rightPupilMM);
+pupilMM(bothValid) = mean([leftPupilMM(bothValid), rightPupilMM(bothValid)], 2);
+pupilMM(rightOnly) = rightPupilMM(rightOnly);
+
 [~, shortName, extension] = fileparts(dataFile);
 figure('Color', 'w', 'Name', ['Pupil time series: ' shortName], ...
     'Position', [100 100 1600 700]);
-plot(timeMinutes, rightPupilMM, '-', 'Color', [0.85 0.25 0.15], 'LineWidth', 1);
+plot(timeMinutes, pupilMM, '-', 'Color', [0.85 0.25 0.15], 'LineWidth', 1);
 grid on;
 xlabel('Time (min)');
 ylabel('Pupil diameter (mm)');
-title(['Right-pupil diameter time series: ' shortName extension], 'Interpreter', 'none');
-legend({'Right pupil'}, 'Location', 'best');
+title(['Bilateral pupil diameter time series: ' shortName extension], 'Interpreter', 'none');
+legend({'Bilateral pupil diameter'}, 'Location', 'best');
 end
 
 function [timestampsUS, leftPupilMM, rightPupilMM] = extractPupilData(gazeData)

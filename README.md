@@ -190,6 +190,19 @@ compare_stimulus_mean_pupil_diameter
 
 出力フォルダには、試行ごとの平均瞳孔径、刺激ごとの集計表、輝度の昇順で並んだグレーの棒グラフ（PNG・FIG）、MAT形式の結果が保存されます。
 
+### 振動実験の解析
+
+振動実験のウェーブレット解析には `analyze_sine_pupil_wavelets` を使います。CWTの処理は無振動実験と共通ですが、図の白い実線は各輝度条件の開始位置を示します。条件間の刺激オフはありません。
+
+```matlab
+analyze_sine_pupil_wavelets
+compare_sine_1hz_power
+```
+
+先に実験MATファイルをウェーブレット解析し、次に生成された `wavelet_results.mat` をパワー比較で選択します。各条件の開始後5秒以上30秒未満、0.8〜2.0 Hzの平均パワーを基準輝度ごとに表示し、昇順・降順セッションは分けて集計します。瞳孔径の全体表示 `plot_pupil_timeseries` と瞳孔径データ書き出し `export_pupil_diameter` は両方の実験で共通です。
+
+無振動実験用の `plot_pupil_windows_by_color`、`compare_stimulus_mean_pupil_diameter`、`compare_stimulus_1hz_power` は、振動実験には使用しません。振動実験用の条件別瞳孔径ウィンドウと平均瞳孔径比較は現時点では用意されていません。
+
 ## 解析時の注意
 
 - `test`モードのデータには瞳孔サンプルがないため、瞳孔解析には使えません。
