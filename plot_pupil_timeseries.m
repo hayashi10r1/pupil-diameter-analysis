@@ -4,6 +4,7 @@ function outputDirectory = plot_pupil_timeseries(dataFile)
 % Usage:
 %   plot_pupil_timeseries
 %   plot_pupil_timeseries('C:\path\to\recording.mat')
+%   plot_pupil_timeseries({'C:\path\to\session1.mat', 'C:\path\to\session2.mat'})
 %
 % The file must contain the `gazeData` structure saved by
 % run_color_pupil_experiment.m.
@@ -14,14 +15,72 @@ if nargin < 1 || isempty(dataFile)
         startFolder = pwd;
     end
     [fileName, folderName] = uigetfile({'*.mat', 'MATLAB data files (*.mat)'}, ...
-        'Select an experiment data file', startFolder);
+        'Select experiment data files', startFolder, 'MultiSelect', 'on');
     if isequal(fileName, 0)
         outputDirectory = '';
         return;
     end
-    dataFile = fullfile(folderName, fileName);
+    if ischar(fileName)
+        fileName = {fileName};
+    end
+    dataFile = cellfun(@(name) fullfile(folderName, name), fileName, ...
+        'UniformOutput', false);
 end
 
+if ischar(dataFile)
+    dataFiles = {dataFile};
+elseif isstring(dataFile)
+    dataFiles = cellstr(dataFile(:));
+else
+    dataFiles = dataFile;
+end
+assert(iscell(dataFiles) && ~isempty(dataFiles) && ...
+    all(cellfun(@(path) ischar(path) || (isstring(path) && isscalar(path)), dataFiles)), ...
+    'ファイルパスを1つ以上指定してください。');
+dataFiles = cellfun(@char, dataFiles(:), 'UniformOutput', false);
+assert(all(cellfun(@isfile, dataFiles)), '指定されたファイルが見つかりません。');
+
+% ファイル名先頭（最初のアンダースコアより前）を被験者コードとして照合します。
+fileCodes = cell(size(dataFiles));
+for iFile = 1:numel(dataFiles)
+    [~, name] = fileparts(dataFiles{iFile});
+    parts = strsplit(name, '_');
+    fileCodes{iFile} = parts{1};
+end
+if numel(unique(fileCodes)) > 1
+    message = sprintf(['選択したファイルの先頭の被験者コードが異なります。\n\n%s\n\n' ...
+        'このまま処理を続けますか？'], strjoin(unique(fileCodes, 'stable'), ', '));
+    answer = questdlg(message, '被験者コードの確認', '続行', 'キャンセル', 'キャンセル');
+    if ~strcmp(answer, '続行')
+        outputDirectory = '';
+        return;
+    end
+end
+outputDirectories = cell(size(dataFiles));
+groupCodes = {};
+groupDirectories = {};
+for iFile = 1:numel(dataFiles)
+    groupIndex = find(strcmp(groupCodes, fileCodes{iFile}), 1);
+    if isempty(groupIndex)
+        [sourceFolder, ~] = fileparts(dataFiles{iFile});
+        if isempty(sourceFolder), sourceFolder = pwd; end
+        folderStem = sprintf('%s_pupildiameter', fileCodes{iFile});
+        groupDirectory = fullfile(sourceFolder, folderStem);
+        assert(~isfile(groupDirectory), '出力先と同じ名前のファイルが存在します: %s', groupDirectory);
+        groupCodes{end + 1} = fileCodes{iFile}; %#ok<AGROW>
+        groupDirectories{end + 1} = groupDirectory; %#ok<AGROW>
+        groupIndex = numel(groupCodes);
+    end
+    outputDirectories{iFile} = processOneFile(dataFiles{iFile}, groupDirectories{groupIndex});
+end
+if numel(outputDirectories) == 1
+    outputDirectory = outputDirectories{1};
+else
+    outputDirectory = outputDirectories;
+end
+end
+
+function outputDirectory = processOneFile(dataFile, outputDirectory)
 assert(isfile(dataFile), 'Data file not found: %s', dataFile);
 loadedData = load(dataFile, 'gazeData', 'metadata', 'cfg');
 assert(isfield(loadedData, 'gazeData'), ...
@@ -45,21 +104,25 @@ rightOnly = ~isfinite(leftPupilMM) & isfinite(rightPupilMM);
 pupilMM(bothValid) = mean([leftPupilMM(bothValid), rightPupilMM(bothValid)], 2);
 pupilMM(rightOnly) = rightPupilMM(rightOnly);
 
-[dataFolder, shortName, extension] = fileparts(dataFile);
-participantId = getParticipantId(loadedData);
-folderStem = sprintf('%s_%s', participantId, datestr(now, 'yyyymmdd_HHMMSS'));
-outputDirectory = fullfile(dataFolder, folderStem);
+[~, shortName, extension] = fileparts(dataFile);
+if ~isfolder(outputDirectory)
+    mkdir(outputDirectory);
+end
+% 元データ名を出力名に残し、同名記録があれば番号を付けます。
+outputStem = shortName;
 suffix = 2;
-while isfolder(outputDirectory) || isfile(outputDirectory)
-    outputDirectory = fullfile(dataFolder, sprintf('%s_%02d', folderStem, suffix));
+while isfile(fullfile(outputDirectory, [outputStem '_pupil_diameter.csv'])) || ...
+        isfile(fullfile(outputDirectory, [outputStem '_bilateral_pupil_diameter.csv'])) || ...
+        isfile(fullfile(outputDirectory, [outputStem '_pupil_timeseries.png'])) || ...
+        isfile(fullfile(outputDirectory, [outputStem '_pupil_timeseries.fig']))
+    outputStem = sprintf('%s_%02d', shortName, suffix);
     suffix = suffix + 1;
 end
-mkdir(outputDirectory);
 % 既存の書き出しと同じく、CSVは左眼・右眼の2列です。
 writematrix([leftPupilMM, rightPupilMM], ...
-    fullfile(outputDirectory, 'pupil_diameter.csv'));
+    fullfile(outputDirectory, [outputStem '_pupil_diameter.csv']));
 % グラフと同じ両眼データを、各サンプルにつき1行で保存します。
-writematrix(pupilMM, fullfile(outputDirectory, 'bilateral_pupil_diameter.csv'));
+writematrix(pupilMM, fullfile(outputDirectory, [outputStem '_bilateral_pupil_diameter.csv']));
 figureHandle = figure('Color', 'w', 'Name', ['Pupil time series: ' shortName], ...
     'Position', [100 100 1600 700]);
 plot(timeMinutes, pupilMM, '-', 'Color', [0.85 0.25 0.15], 'LineWidth', 1);
@@ -68,29 +131,10 @@ xlabel('Time (min)');
 ylabel('Pupil diameter (mm)');
 title(['Bilateral pupil diameter time series: ' shortName extension], 'Interpreter', 'none');
 legend({'Bilateral pupil diameter'}, 'Location', 'best');
-exportgraphics(figureHandle, fullfile(outputDirectory, 'pupil_timeseries.png'), ...
+exportgraphics(figureHandle, fullfile(outputDirectory, [outputStem '_pupil_timeseries.png']), ...
     'Resolution', 200);
-savefig(figureHandle, fullfile(outputDirectory, 'pupil_timeseries.fig'));
+savefig(figureHandle, fullfile(outputDirectory, [outputStem '_pupil_timeseries.fig']));
 fprintf('瞳孔径データとグラフの保存先: %s\n', outputDirectory);
-end
-
-function participantId = getParticipantId(loadedData)
-% 記録時に保存した被験者コードを優先します。
-participantId = '';
-if isfield(loadedData, 'metadata') && isstruct(loadedData.metadata) && ...
-        isfield(loadedData.metadata, 'participantId')
-    participantId = loadedData.metadata.participantId;
-elseif isfield(loadedData, 'cfg') && isstruct(loadedData.cfg) && ...
-        isfield(loadedData.cfg, 'participantId')
-    participantId = loadedData.cfg.participantId;
-end
-assert((ischar(participantId) || (isstring(participantId) && isscalar(participantId))) ...
-    && ~isempty(strtrim(char(participantId))), ...
-    '被験者コードが見つかりません。metadata.participantId または cfg.participantId を確認してください。');
-participantId = strtrim(char(participantId));
-assert(isempty(regexp(participantId, '[<>:"/\\|?*\x00-\x1F]', 'once')) && ...
-    ~ismember(participantId, {'.', '..'}) && participantId(end) ~= '.', ...
-    '被験者コードにフォルダ名として使用できない文字があります。');
 end
 
 function [timestampsUS, leftPupilMM, rightPupilMM] = extractPupilData(gazeData)

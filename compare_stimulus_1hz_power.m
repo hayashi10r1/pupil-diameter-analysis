@@ -11,9 +11,9 @@ settings = defaultComparisonSettings();
 luminanceLUT = loadLuminanceLUT();
 
 if nargin < 1 || isempty(waveletResultsFile)
-    [fileName, folderName] = uigetfile({'wavelet_results.mat', ...
-        'Wavelet results (wavelet_results.mat)'}, ...
-        'Select wavelet_results.mat', pwd);
+    [fileName, folderName] = uigetfile({'*.mat', ...
+        'MATLAB data files (*.mat)'}, ...
+        'Select wavelet results MAT file', pwd);
     if isequal(fileName, 0)
         outputDirectory = '';
         return;
@@ -32,12 +32,6 @@ assert(isfield(waveletResults, 'sessionResults') && ...
     ['This file must be created by the full-session version of ', ...
      'analyze_pupil_wavelets.m.']);
 
-[resultsFolder, ~] = fileparts(waveletResultsFile);
-outputDirectory = fullfile(resultsFolder, 'stimulus_1hz_power_comparison');
-if ~isfolder(outputDirectory)
-    mkdir(outputDirectory);
-end
-
 sessionTrialTables = cell(numel(waveletResults.sessionResults), 1);
 for iSession = 1:numel(waveletResults.sessionResults)
     sessionResult = waveletResults.sessionResults{iSession};
@@ -50,12 +44,16 @@ trialTable = vertcat(sessionTrialTables{:});
 assert(~isempty(trialTable), 'No valid stimulus windows were found.');
 
 summaryTable = summarizeByColor(trialTable);
-writetable(trialTable, fullfile(outputDirectory, 'stimulus_1hz_power_by_trial.csv'));
-writetable(summaryTable, fullfile(outputDirectory, 'stimulus_1hz_power_by_color.csv'));
-saveComparisonFigure(trialTable, summaryTable, settings, outputDirectory);
-saveVarianceFigure(summaryTable, settings, outputDirectory);
+outputDirectory = make_subject_analysis_folder(waveletResults.sessionFiles, ...
+    'stimulus_1hz_power', true);
+[~, resultName] = fileparts(waveletResultsFile);
+outputStem = unique_analysis_stem(outputDirectory, resultName);
+writetable(trialTable, fullfile(outputDirectory, [outputStem '_by_trial.csv']));
+writetable(summaryTable, fullfile(outputDirectory, [outputStem '_by_color.csv']));
+saveComparisonFigure(trialTable, summaryTable, settings, outputDirectory, outputStem);
+saveVarianceFigure(summaryTable, settings, outputDirectory, outputStem);
 
-save(fullfile(outputDirectory, 'stimulus_1hz_power_results.mat'), ...
+save(fullfile(outputDirectory, [outputStem '_power_results.mat']), ...
     'settings', 'trialTable', 'summaryTable');
 disp(summaryTable);
 fprintf('Saved 0.8-2.0 Hz power comparison to:\n%s\n', outputDirectory);
@@ -174,7 +172,7 @@ luminanceForSort(~isfinite(luminanceForSort)) = Inf;
 sortedTable = summaryTable(order, :);
 end
 
-function saveComparisonFigure(trialTable, summaryTable, settings, outputDirectory)
+function saveComparisonFigure(trialTable, summaryTable, settings, outputDirectory, outputStem)
 if settings.showFigure
     visibility = 'on';
 else
@@ -213,8 +211,8 @@ xlabel('Stimulus luminance (cd/m^2)');
 ylabel('Mean CWT power (0.8-2.0 Hz, 5-40 s)');
 title('Comparison of 0.8-2.0 Hz pupil power by stimulus');
 
-pngFile = fullfile(outputDirectory, 'stimulus_1hz_power_comparison.png');
-figFile = fullfile(outputDirectory, 'stimulus_1hz_power_comparison.fig');
+pngFile = fullfile(outputDirectory, [outputStem '_power_comparison.png']);
+figFile = fullfile(outputDirectory, [outputStem '_power_comparison.fig']);
 exportgraphics(figureHandle, pngFile, 'Resolution', 200);
 savefig(figureHandle, figFile);
 if ~settings.showFigure
@@ -222,7 +220,7 @@ if ~settings.showFigure
 end
 end
 
-function saveVarianceFigure(summaryTable, settings, outputDirectory)
+function saveVarianceFigure(summaryTable, settings, outputDirectory, outputStem)
 % 刺激ごとの平均パワーの分散を、平均パワー図と同じ順序で出力します。
 if settings.showFigure
     visibility = 'on';
@@ -244,9 +242,9 @@ xlabel('Stimulus luminance (cd/m^2)');
 ylabel('Variance of mean CWT power (0.8-2.0 Hz, 5-40 s)');
 title('Variance of pupil power by stimulus');
 exportgraphics(figureHandle, fullfile(outputDirectory, ...
-    'stimulus_1hz_power_variance_comparison.png'), 'Resolution', 200);
+    [outputStem '_power_variance.png']), 'Resolution', 200);
 savefig(figureHandle, fullfile(outputDirectory, ...
-    'stimulus_1hz_power_variance_comparison.fig'));
+    [outputStem '_power_variance.fig']));
 if ~settings.showFigure
     close(figureHandle);
 end

@@ -123,7 +123,9 @@ cfg.skipSyncTests = true;
 plot_pupil_timeseries
 ```
 
-選択した実験データと同じ場所に `被験者コード_生成日時` のフォルダを作成します。中には左右眼の瞳孔径を2列で記録した `pupil_diameter.csv`、グラフと同じ両眼データを1列にした `bilateral_pupil_diameter.csv`、グラフの `pupil_timeseries.png`・`pupil_timeseries.fig` を保存します。CSVには時刻は含まれません。被験者コードは記録データの `metadata.participantId` または `cfg.participantId` を使います。
+選択画面で複数のMATファイルを選ぶと、ファイル名の先頭から最初の `_` までの被験者コードごとにまとめて出力します。異なるコードが含まれる場合は、処理を続けるか確認します。引数でも `plot_pupil_timeseries({'session1.mat', 'session2.mat'})` のように複数指定できます。
+
+被験者コードごとに最初の実験データと同じ場所へ `被験者コード_pupildiameter` のフォルダを作成します。各記録の元ファイル名を先頭に付けて、左右眼の瞳孔径CSV、両眼データCSV、グラフのPNG・FIGを保存します。同名の出力がある場合は番号を付けて上書きを避けます。CSVには時刻は含まれません。被験者コードはファイル名先頭から最初の `_` より前の文字を使います。
 
 ### 色ごとの瞳孔径グラフ
 
@@ -137,10 +139,10 @@ plot_pupil_windows_by_color
 
 ### 瞳孔径CSVの書き出し
 
-`plot_pupil_timeseries` でグラフと左右眼CSVをまとめて出力できます。従来の `export_pupil_diameter` も左右眼CSVのみの出力に引き続き使用できます。CSVには時刻や試行情報が含まれないため、刺激別解析や周波数解析には元のMATファイルを使用してください。
+`plot_pupil_timeseries` でグラフと左右眼CSVをまとめて出力できます。CSVには時刻や試行情報が含まれないため、刺激別解析や周波数解析には元のMATファイルを使用してください。
 
 ```matlab
-export_pupil_diameter
+plot_pupil_timeseries
 ```
 
 ### 刺激RGBと輝度の書き出し
@@ -166,7 +168,7 @@ analyze_pupil_wavelets
 出力フォルダには、以下が保存されます。
 
 - 各セッション全体のウェーブレットパワー図（PNGおよび再編集可能なMATLAB FIGファイル）
-- `wavelet_results.mat`：時刻、周波数、パワー、欠損率を含む解析結果
+- `wavelet_results_元ファイル名.mat`：時刻、周波数、パワー、欠損率を含む解析結果
 
 解析後は、各セッションのFIGもMATLAB画面に表示されます。表示を省略したい場合は、`defaultAnalysisConfig`の`analysis.showFigures`を`false`に変更してください。
 
@@ -174,7 +176,7 @@ analyze_pupil_wavelets
 
 ### 刺激ごとの1 Hz帯パワー比較
 
-`compare_stimulus_1hz_power` は、全セッションCWTの`wavelet_results.mat`から、各刺激の提示後5〜40秒・0.8〜2.0 Hzにあるパワーの平均を求めます。RGB刺激ごとの平均、分散、SD、SEMと、セッション別の値を比較できます。
+`compare_stimulus_1hz_power` は、全セッションCWTの結果MATファイルから、各刺激の提示後5〜40秒・0.8〜2.0 Hzにあるパワーの平均を求めます。RGB刺激ごとの平均、分散、SD、SEMと、セッション別の値を比較できます。
 
 ```matlab
 compare_stimulus_1hz_power
@@ -201,11 +203,26 @@ analyze_sine_pupil_wavelets
 compare_sine_1hz_power
 ```
 
-先に実験MATファイルをウェーブレット解析し、次に生成された `wavelet_results.mat` をパワー比較で選択します。各条件の開始後5秒以上30秒未満、0.8〜2.0 Hzの平均パワーを基準輝度ごとに表示し、昇順・降順セッションは分けて集計します。瞳孔径の全体表示 `plot_pupil_timeseries` と瞳孔径データ書き出し `export_pupil_diameter` は両方の実験で共通です。
+先に実験MATファイルをウェーブレット解析し、次に生成された `wavelet_results_元ファイル名.mat` をパワー比較で選択します。各条件の開始後5秒以上30秒未満、0.8〜2.0 Hzの平均パワーを基準輝度ごとに表示し、昇順・降順セッションは分けて集計します。瞳孔径の全体表示とデータ書き出しを行う `plot_pupil_timeseries` は両方の実験で共通です。
 
 無振動実験用の `plot_pupil_windows_by_color`、`compare_stimulus_mean_pupil_diameter`、`compare_stimulus_1hz_power` は、振動実験には使用しません。振動実験用の条件別瞳孔径ウィンドウと平均瞳孔径比較は現時点では用意されていません。
 
+### 瞳孔径の急変候補の除去
+
+`remove_pupil_speed_outliers` は元の実験MATを選び、左右眼を別々に、隣接サンプル間の変化速度と中央値・MADから急変候補を検出します。除去した点をNaNとしたMATと、その後に短い欠損を線形補間したMAT、判定結果CSV、確認図（PNG・FIG）を `被験者コード_pupil_cleaning` に保存します。両端の有効サンプル間が0.5秒以内の欠損のみ補間し、記録端と長い欠損はNaNのままです。元データは上書きしません。MAD倍率20は変更可能な設定例です。方法は Kret & Sjak-Shie (2019) の変化速度フィルタに基づきますが、論文の前処理全体ではありません。
+
+```matlab
+remove_pupil_speed_outliers
+```
+
+選択画面では複数ファイルを選べます。各記録を個別に処理し、ファイル名先頭の被験者コードが同じデータは同じフォルダに保存します。同名の結果は番号を付けて上書きを避けます。引数では `remove_pupil_speed_outliers({'session1.mat', 'session2.mat'})` のように指定できます。
+
+急変以外の瞬き前後の異常、孤立点、左右差や長い欠損は、この処理だけでは解決しません。検出の適否を確認図とCSVで確認してください。確認図では補間後に残る欠損（記録端を含む）と0.5秒を超える記録時刻の間隔を紫色で強調します。前処理後のMATで両眼欠損や大きな記録時間の間隔が残る場合も、確認用として補完してウェーブレット解析を実行します。結果には警告と `PREVIEW` 表示が付きます。この補完は実測ではなく、パワーの解釈には使えません。補間値は周波数パワーに影響し得ます。片眼だけ有効なときは従来どおりその眼の値を使うため、左右差による段差にも注意が必要です。前処理を通していない元データは、従来どおり欠損を補間します。
+
 ## 解析時の注意
+
+- フォルダを作る解析は、元データのファイル名先頭の被験者コードを使い、`M001_static_wavelets`、`M001_sine_wavelets`、`M001_sine_1hz_power`、`M001_stimulus_1hz_power`、`M001_mean_pupil_diameter`、`M001_pupil_windows` のように保存します。ウェーブレット解析と1 Hzパワー比較は結果をそのフォルダに直接保存し、その他の解析は実行ごとのサブフォルダに保存します。再実行時も上書きしません。
+- 複数セッションを統合する解析では、異なる被験者コードを混ぜないよう、被験者ごとに実行してください。パワー比較の保存先も元の実験ファイルと同じ場所です。
 
 - `test`モードのデータには瞳孔サンプルがないため、瞳孔解析には使えません。
 - 欠損した瞳孔値は`NaN`として扱われます。刺激ごとの欠損率を確認してください。

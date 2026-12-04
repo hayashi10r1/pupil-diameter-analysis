@@ -40,11 +40,7 @@ sampleTimeSeconds = (timestampsUS - firstTimestampUS) ./ 1e6;
 sampleRateHz = getSampleRate(loadedData, sampleTimeSeconds);
 smoothingSamples = max(1, round(smoothingSeconds * sampleRateHz));
 
-[dataFolder, dataName] = fileparts(dataFile);
-outputDirectory = fullfile(dataFolder, [dataName '_pupil_windows']);
-if ~isfolder(outputDirectory)
-    mkdir(outputDirectory);
-end
+outputDirectory = make_subject_analysis_folder({dataFile}, 'pupil_windows');
 
 for iTrial = 1:numel(loadedData.trialLog)
     trial = loadedData.trialLog(iTrial);

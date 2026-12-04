@@ -32,15 +32,10 @@ sessionFiles = normalizeFileList(sessionFiles);
 assert(~isempty(sessionFiles), 'Select at least one session MAT file.');
 assert(all(cellfun(@isfile, sessionFiles)), 'One or more session files were not found.');
 
-[firstFolder, firstName] = fileparts(sessionFiles{1});
-outputDirectory = fullfile(firstFolder, sprintf('%s_%s_full_session_wavelets_%s', ...
-    firstName, experimentType, datestr(now, 'yyyymmdd_HHMMSS')));
-mkdir(outputDirectory);
-
 sessionCount = numel(sessionFiles);
 sessionResults = cell(sessionCount, 1);
 for iSession = 1:sessionCount
-    loadedData = load(sessionFiles{iSession}, 'gazeData', 'trialLog', 'metadata', 'cfg');
+    loadedData = load(sessionFiles{iSession}, 'gazeData', 'trialLog', 'metadata', 'cfg', 'pupilSpeedCleaning');
     validateExperimentData(loadedData, sessionFiles{iSession});
     isSine = isfield(loadedData, 'trialLog') && ~isempty(loadedData.trialLog) && ...
         isfield(loadedData.trialLog, 'luminanceLevel');
@@ -48,14 +43,28 @@ for iSession = 1:sessionCount
         ['実験データの種類が解析プログラムと一致しません: %s\n' ...
          '振動実験は analyze_sine_pupil_wavelets を使用してください。'], sessionFiles{iSession});
     sessionResults{iSession} = analyzeFullSession(loadedData, iSession, analysis);
-    saveFullSessionScalogram(sessionResults{iSession}, outputDirectory, analysis);
 end
 
 waveletResults = struct( ...
     'analysisSettings', analysis, ...
     'sessionFiles', {sessionFiles}, ...
     'sessionResults', {sessionResults});
-save(fullfile(outputDirectory, 'wavelet_results.mat'), 'waveletResults', '-v7.3');
+
+% 全ファイルの検証とCWTが成功してから、保存先を作成します。
+outputDirectory = make_subject_analysis_folder(sessionFiles, ...
+    [experimentType '_wavelets'], true);
+[~, firstName] = fileparts(sessionFiles{1});
+baseStem = ['wavelet_results_' firstName];
+outputStem = baseStem;
+version = 2;
+while waveletOutputExists(outputDirectory, outputStem, sessionCount)
+    outputStem = sprintf('%s_%02d', baseStem, version);
+    version = version + 1;
+end
+save(fullfile(outputDirectory, [outputStem '.mat']), 'waveletResults', '-v7.3');
+for iSession = 1:sessionCount
+    saveFullSessionScalogram(sessionResults{iSession}, outputDirectory, analysis, outputStem);
+end
 
 fprintf('Saved whole-session CWT results for %d sessions to:\n%s\n', ...
     sessionCount, outputDirectory);
@@ -66,11 +75,30 @@ function analysis = defaultAnalysisConfig()
 analysis.frequencyLimitsHz = [0.1 10.0];
 analysis.warnMissingFraction = 0.20;
 analysis.showFigures = true;
+analysis.allowIncompleteForPreview = true; % 確認用：欠損を補完してCWTを行う
 end
 
 function result = analyzeFullSession(loadedData, sessionNumber, analysis)
 [timestampsUS, pupilMM] = bilateralPupilSeries(loadedData.gazeData);
 sampleRateHz = getSampleRateHz(loadedData);
+previewIncomplete = false;
+if isfield(loadedData, 'pupilSpeedCleaning')
+    assert(all(isfinite(timestampsUS)) && all(diff(timestampsUS) > 0), ...
+        '記録時刻に欠損・重複・逆転があります。元データを確認してください。');
+    previewIncomplete = any(~isfinite(pupilMM));
+    if isfield(loadedData.pupilSpeedCleaning, 'settings') && ...
+            isfield(loadedData.pupilSpeedCleaning.settings, 'maxInterpolationGapSeconds')
+        maxGap = loadedData.pupilSpeedCleaning.settings.maxInterpolationGapSeconds;
+        previewIncomplete = previewIncomplete || any(diff(timestampsUS) ./ 1e6 > maxGap);
+    end
+    if previewIncomplete
+        assert(analysis.allowIncompleteForPreview, ...
+            '欠損区間または長い記録間隔が残っています。');
+        warning('AnalyzePupilWavelets:IncompletePreview', ...
+            ['Session %d: 長い欠損・記録端を確認用に補完します。' ...
+             '補完値は実測ではなく、パワーの解釈には使用しないでください。'], sessionNumber);
+    end
+end
 [timeSeconds, resampledPupil, missingFraction, firstTimestampUS] = ...
     resampleFullRecording(timestampsUS, pupilMM, sampleRateHz);
 
@@ -95,12 +123,24 @@ result = struct( ...
     'power', abs(coefficients) .^ 2, ...
     'powerUnit', 'mm^2 (approximately)', ...
     'missingFraction', missingFraction, ...
+    'incompleteDataPreview', previewIncomplete, ...
+    'inputMissingPupilMask', ~isfinite(pupilMM), ...
+    'inputTimestampsUS', timestampsUS, ...
     'sampleRateHz', sampleRateHz, ...
     'stimulusOnsetMinutes', reshape([stimulusMarkers.onsetMinutes], [], 1), ...
     'stimulusMarkers', stimulusMarkers);
 end
 
-function saveFullSessionScalogram(result, outputDirectory, analysis)
+function exists = waveletOutputExists(outputDirectory, outputStem, sessionCount)
+exists = isfile(fullfile(outputDirectory, [outputStem '.mat']));
+for iSession = 1:sessionCount
+    figureStem = sprintf('%s_session_%02d', outputStem, iSession);
+    exists = exists || isfile(fullfile(outputDirectory, [figureStem '.png'])) || ...
+        isfile(fullfile(outputDirectory, [figureStem '.fig']));
+end
+end
+
+function saveFullSessionScalogram(result, outputDirectory, analysis, outputStem)
 if analysis.showFigures
     visibility = 'on';
 else
@@ -133,6 +173,10 @@ else
         '(solid=stimulus on, dashed=stimulus off)'], result.session);
 end
 
+if result.incompleteDataPreview
+    titleText = [titleText ' - PREVIEW: missing data filled'];
+end
+
 xlabel('Time (m)');
 ylabel('Frequency (Hz)');
 title(titleText);
@@ -140,10 +184,10 @@ colorbar;
 colormap(turbo);
 
 imageFile = fullfile(outputDirectory, ...
-    sprintf('session_%02d_full_recording.png', result.session));
+    sprintf('%s_session_%02d.png', outputStem, result.session));
 exportgraphics(figureHandle, imageFile, 'Resolution', 200);
 figureFile = fullfile(outputDirectory, ...
-    sprintf('session_%02d_full_recording.fig', result.session));
+    sprintf('%s_session_%02d.fig', outputStem, result.session));
 savefig(figureHandle, figureFile);
 if ~analysis.showFigures
     close(figureHandle);
