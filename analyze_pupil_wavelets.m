@@ -1,4 +1,4 @@
-function outputDirectory = analyze_pupil_wavelets(sessionFiles)
+function outputDirectory = analyze_pupil_wavelets(sessionFiles, experimentType)
 % ANALYZE_PUPIL_WAVELETS Run CWT on each complete recording session.
 % 各セッション全体の瞳孔時系列に連続ウェーブレット変換（CWT）を行います。
 %
@@ -10,7 +10,12 @@ function outputDirectory = analyze_pupil_wavelets(sessionFiles)
 %
 % Requires Wavelet Toolbox for cwt().
 
+if nargin < 2
+    experimentType = 'static';
+end
+assert(any(strcmp(experimentType, {'static', 'sine'})), 'Unknown experiment type.');
 analysis = defaultAnalysisConfig();
+analysis.experimentType = experimentType;
 assert(exist('cwt', 'file') ~= 0, ...
     ['Wavelet Toolbox is required. The MATLAB function cwt() was not ', ...
      'found on the current MATLAB path.']);
@@ -28,8 +33,8 @@ assert(~isempty(sessionFiles), 'Select at least one session MAT file.');
 assert(all(cellfun(@isfile, sessionFiles)), 'One or more session files were not found.');
 
 [firstFolder, firstName] = fileparts(sessionFiles{1});
-outputDirectory = fullfile(firstFolder, sprintf('%s_full_session_wavelets_%s', ...
-    firstName, datestr(now, 'yyyymmdd_HHMMSS')));
+outputDirectory = fullfile(firstFolder, sprintf('%s_%s_full_session_wavelets_%s', ...
+    firstName, experimentType, datestr(now, 'yyyymmdd_HHMMSS')));
 mkdir(outputDirectory);
 
 sessionCount = numel(sessionFiles);
@@ -37,6 +42,11 @@ sessionResults = cell(sessionCount, 1);
 for iSession = 1:sessionCount
     loadedData = load(sessionFiles{iSession}, 'gazeData', 'trialLog', 'metadata', 'cfg');
     validateExperimentData(loadedData, sessionFiles{iSession});
+    isSine = isfield(loadedData, 'trialLog') && ~isempty(loadedData.trialLog) && ...
+        isfield(loadedData.trialLog, 'luminanceLevel');
+    assert(isSine == strcmp(experimentType, 'sine'), ...
+        ['実験データの種類が解析プログラムと一致しません: %s\n' ...
+         '振動実験は analyze_sine_pupil_wavelets を使用してください。'], sessionFiles{iSession});
     sessionResults{iSession} = analyzeFullSession(loadedData, iSession, analysis);
     saveFullSessionScalogram(sessionResults{iSession}, outputDirectory, analysis);
 end
@@ -104,20 +114,28 @@ set(gca, 'YScale', 'log');
 ylim(result.frequencyLimitsHz);
 hold on;
 
-% Solid white lines are stimulus onsets; dashed lines are offsets.
-% 白い実線は刺激オン、白い破線は刺激オフです。CWT自体は全区間に対して行います。
-for marker = result.stimulusMarkers
-    xline(marker.onsetMinutes, '-', 'Color', 'w', 'LineWidth', 1.2);
-    if isfinite(marker.offsetMinutes)
-        xline(marker.offsetMinutes, '--', 'Color', 'w', 'LineWidth', 0.9);
+if strcmp(analysis.experimentType, 'sine')
+    % 連続提示のため、各条件の開始位置のみを示します。
+    for marker = result.stimulusMarkers
+        xline(marker.onsetMinutes, '-', 'Color', 'w', 'LineWidth', 1.2);
     end
+    titleText = sprintf(['Whole-session wavelet power: Session %d ' ...
+        '(white lines = condition starts)'], result.session);
+else
+    % 無振動実験は刺激オンを実線、オフを破線で示します。
+    for marker = result.stimulusMarkers
+        xline(marker.onsetMinutes, '-', 'Color', 'w', 'LineWidth', 1.2);
+        if isfinite(marker.offsetMinutes)
+            xline(marker.offsetMinutes, '--', 'Color', 'w', 'LineWidth', 0.9);
+        end
+    end
+    titleText = sprintf(['Whole-session wavelet power: Session %d ' ...
+        '(solid=stimulus on, dashed=stimulus off)'], result.session);
 end
 
 xlabel('Time (m)');
 ylabel('Frequency (Hz)');
-title(sprintf(['Whole-session wavelet power: Session %d ', ...
-    '(solid=stimulus on, dashed=stimulus off)'], ...
-    result.session));
+title(titleText);
 colorbar;
 colormap(turbo);
 

@@ -117,11 +117,13 @@ cfg.skipSyncTests = true;
 
 ### 全体の時系列グラフ
 
-`plot_pupil_timeseries` は右眼瞳孔径を分単位の時系列として表示します。23分程度の記録を見やすくするため、横1600×縦700の横長ウィンドウで表示します。
+`plot_pupil_timeseries` は両眼の瞳孔径を分単位の時系列として表示し、左右眼の瞳孔径データとグラフをまとめて保存します。両眼が有効なときは平均、片眼のみ有効なときはその値を表示します。横1600×縦700の横長ウィンドウで表示します。
 
 ```matlab
 plot_pupil_timeseries
 ```
+
+選択した実験データと同じ場所に `被験者コード_生成日時` のフォルダを作成します。中には左右眼の瞳孔径を2列で記録した `pupil_diameter.csv`、グラフと同じ両眼データを1列にした `bilateral_pupil_diameter.csv`、グラフの `pupil_timeseries.png`・`pupil_timeseries.fig` を保存します。CSVには時刻は含まれません。被験者コードは記録データの `metadata.participantId` または `cfg.participantId` を使います。
 
 ### 色ごとの瞳孔径グラフ
 
@@ -135,7 +137,7 @@ plot_pupil_windows_by_color
 
 ### 瞳孔径CSVの書き出し
 
-`export_pupil_diameter` は左右眼の瞳孔径だけをCSVの2列として出力します。時刻や試行情報は含まれないため、刺激別解析や周波数解析には、CSVではなく元のMATファイルを使用してください。
+`plot_pupil_timeseries` でグラフと左右眼CSVをまとめて出力できます。従来の `export_pupil_diameter` も左右眼CSVのみの出力に引き続き使用できます。CSVには時刻や試行情報が含まれないため、刺激別解析や周波数解析には元のMATファイルを使用してください。
 
 ```matlab
 export_pupil_diameter
@@ -189,6 +191,19 @@ compare_stimulus_mean_pupil_diameter
 ```
 
 出力フォルダには、試行ごとの平均瞳孔径、刺激ごとの集計表、輝度の昇順で並んだグレーの棒グラフ（PNG・FIG）、MAT形式の結果が保存されます。
+
+### 振動実験の解析
+
+振動実験のウェーブレット解析には `analyze_sine_pupil_wavelets` を使います。CWTの処理は無振動実験と共通ですが、図の白い実線は各輝度条件の開始位置を示します。条件間の刺激オフはありません。
+
+```matlab
+analyze_sine_pupil_wavelets
+compare_sine_1hz_power
+```
+
+先に実験MATファイルをウェーブレット解析し、次に生成された `wavelet_results.mat` をパワー比較で選択します。各条件の開始後5秒以上30秒未満、0.8〜2.0 Hzの平均パワーを基準輝度ごとに表示し、昇順・降順セッションは分けて集計します。瞳孔径の全体表示 `plot_pupil_timeseries` と瞳孔径データ書き出し `export_pupil_diameter` は両方の実験で共通です。
+
+無振動実験用の `plot_pupil_windows_by_color`、`compare_stimulus_mean_pupil_diameter`、`compare_stimulus_1hz_power` は、振動実験には使用しません。振動実験用の条件別瞳孔径ウィンドウと平均瞳孔径比較は現時点では用意されていません。
 
 ## 解析時の注意
 
