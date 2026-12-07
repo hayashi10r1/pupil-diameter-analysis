@@ -41,6 +41,7 @@ sampleRateHz = getSampleRate(loadedData, sampleTimeSeconds);
 smoothingSamples = max(1, round(smoothingSeconds * sampleRateHz));
 
 outputDirectory = make_subject_analysis_folder({dataFile}, 'pupil_windows');
+[~, dataName] = fileparts(dataFile);
 
 for iTrial = 1:numel(loadedData.trialLog)
     trial = loadedData.trialLog(iTrial);
@@ -84,8 +85,8 @@ for iTrial = 1:numel(loadedData.trialLog)
     annotation(figureHandle, 'rectangle', [0.86 0.84 0.035 0.035], ...
         'FaceColor', color, 'EdgeColor', 'k', 'LineWidth', 0.8);
 
-    imageName = sprintf('trial_%02d_RGB_%03d_%03d_%03d.png', ...
-        iTrial, trialColorRGB(1), trialColorRGB(2), trialColorRGB(3));
+    imageName = sprintf('%s_trial_%02d_RGB_%03d_%03d_%03d.png', ...
+        dataName, iTrial, trialColorRGB(1), trialColorRGB(2), trialColorRGB(3));
     imagePath = availableImagePath(outputDirectory, imageName);
     exportgraphics(figureHandle, imagePath, 'Resolution', 200);
     close(figureHandle);

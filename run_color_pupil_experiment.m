@@ -68,13 +68,13 @@ try
     end
 
     if strcmp(cfg.mode, 'production')
-        startMessage = 'Press SPACE or ENTER to begin.\nPress ESC to cancel.';
+        startMessage = 'Press SPACE or left-click to begin.\nPress ESC to cancel.';
     else
-        startMessage = 'TEST MODE: no Tobii recording.\nPress SPACE to check the display.\nPress ESC to cancel.';
+        startMessage = 'TEST MODE: no Tobii recording.\nPress SPACE or left-click to start.\nPress ESC to cancel.';
     end
     drawCenteredText(window, startMessage, cfg.textRGB);
     Screen('Flip', window);
-    waitForKey({'space','return'});
+    wait_for_experiment_start(window);
 
     %% Record and present trials
     Screen('FillRect', window, cfg.backgroundRGB, windowRect);
@@ -169,10 +169,10 @@ try
     outputFile = fullfile(cfg.outputDirectory, [fileStem '.mat']);
     save(outputFile, 'cfg', 'metadata', 'trialLog', 'gazeData', '-v7.3');
 
-    drawCenteredText(window, sprintf('Finished (%s).\nSaved: %s\n\nPress SPACE or ENTER to close.', ...
+    drawCenteredText(window, sprintf('Finished (%s).\nSaved: %s\n\nPress SPACE or left-click to close.', ...
         upper(cfg.mode), outputFile), cfg.textRGB);
     Screen('Flip', window);
-    waitForKey({'space', 'return'});
+    wait_for_experiment_start(window);
 
 catch exception
     % `onCleanup` closes the display. Re-throw so that MATLAB shows the

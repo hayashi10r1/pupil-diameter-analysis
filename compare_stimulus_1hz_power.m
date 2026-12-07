@@ -46,15 +46,16 @@ assert(~isempty(trialTable), 'No valid stimulus windows were found.');
 summaryTable = summarizeByColor(trialTable);
 outputDirectory = make_subject_analysis_folder(waveletResults.sessionFiles, ...
     'stimulus_1hz_power', true);
-[~, resultName] = fileparts(waveletResultsFile);
-outputStem = unique_analysis_stem(outputDirectory, resultName);
+outputStem = unique_analysis_stem(outputDirectory, ...
+    ['stimulus_1hz_power_' datestr(now, 'yyyymmdd_HHMMSS')]);
+write_analysis_sources(outputDirectory, outputStem, waveletResults.sessionFiles);
 writetable(trialTable, fullfile(outputDirectory, [outputStem '_by_trial.csv']));
 writetable(summaryTable, fullfile(outputDirectory, [outputStem '_by_color.csv']));
 saveComparisonFigure(trialTable, summaryTable, settings, outputDirectory, outputStem);
 saveVarianceFigure(summaryTable, settings, outputDirectory, outputStem);
 
 save(fullfile(outputDirectory, [outputStem '_power_results.mat']), ...
-    'settings', 'trialTable', 'summaryTable');
+    'settings', 'trialTable', 'summaryTable', 'waveletResultsFile');
 disp(summaryTable);
 fprintf('Saved 0.8-2.0 Hz power comparison to:\n%s\n', outputDirectory);
 end

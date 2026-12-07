@@ -54,16 +54,19 @@ waveletResults = struct( ...
 outputDirectory = make_subject_analysis_folder(sessionFiles, ...
     [experimentType '_wavelets'], true);
 [~, firstName] = fileparts(sessionFiles{1});
-baseStem = ['wavelet_results_' firstName];
-outputStem = baseStem;
-version = 2;
-while waveletOutputExists(outputDirectory, outputStem, sessionCount)
-    outputStem = sprintf('%s_%02d', baseStem, version);
+baseStem = [firstName '_wavelet_results'];
+version = 1;
+outputStem = sprintf('%s_%02d', baseStem, version);
+while waveletOutputExists(outputDirectory, outputStem, sessionFiles, version)
     version = version + 1;
+    outputStem = sprintf('%s_%02d', baseStem, version);
 end
 save(fullfile(outputDirectory, [outputStem '.mat']), 'waveletResults', '-v7.3');
+write_analysis_sources(outputDirectory, outputStem, sessionFiles);
 for iSession = 1:sessionCount
-    saveFullSessionScalogram(sessionResults{iSession}, outputDirectory, analysis, outputStem);
+    [~, sourceName] = fileparts(sessionFiles{iSession});
+    figureStem = sprintf('%s_wavelet_%02d_session_%02d', sourceName, version, iSession);
+    saveFullSessionScalogram(sessionResults{iSession}, outputDirectory, analysis, figureStem);
 end
 
 fprintf('Saved whole-session CWT results for %d sessions to:\n%s\n', ...
@@ -131,16 +134,18 @@ result = struct( ...
     'stimulusMarkers', stimulusMarkers);
 end
 
-function exists = waveletOutputExists(outputDirectory, outputStem, sessionCount)
-exists = isfile(fullfile(outputDirectory, [outputStem '.mat']));
-for iSession = 1:sessionCount
-    figureStem = sprintf('%s_session_%02d', outputStem, iSession);
+function exists = waveletOutputExists(outputDirectory, outputStem, sessionFiles, version)
+exists = isfile(fullfile(outputDirectory, [outputStem '.mat'])) || ...
+    isfile(fullfile(outputDirectory, [outputStem '_sources.csv']));
+for iSession = 1:numel(sessionFiles)
+    [~, sourceName] = fileparts(sessionFiles{iSession});
+    figureStem = sprintf('%s_wavelet_%02d_session_%02d', sourceName, version, iSession);
     exists = exists || isfile(fullfile(outputDirectory, [figureStem '.png'])) || ...
         isfile(fullfile(outputDirectory, [figureStem '.fig']));
 end
 end
 
-function saveFullSessionScalogram(result, outputDirectory, analysis, outputStem)
+function saveFullSessionScalogram(result, outputDirectory, analysis, figureStem)
 if analysis.showFigures
     visibility = 'on';
 else
@@ -184,10 +189,10 @@ colorbar;
 colormap(turbo);
 
 imageFile = fullfile(outputDirectory, ...
-    sprintf('%s_session_%02d.png', outputStem, result.session));
+    [figureStem '.png']);
 exportgraphics(figureHandle, imageFile, 'Resolution', 200);
 figureFile = fullfile(outputDirectory, ...
-    sprintf('%s_session_%02d.fig', outputStem, result.session));
+    [figureStem '.fig']);
 savefig(figureHandle, figureFile);
 if ~analysis.showFigures
     close(figureHandle);
