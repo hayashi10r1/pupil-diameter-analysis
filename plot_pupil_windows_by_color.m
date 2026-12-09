@@ -76,7 +76,7 @@ for iTrial = 1:numel(loadedData.trialLog)
     ylim([2 7]);
     xlabel('Time relative to color onset (s)');
     ylabel('Mean pupil diameter (mm)');
-    title(sprintf('Trial %d: RGB [%d %d %d]', iTrial, trialColorRGB), ...
+    title(sprintf('RGB [%d %d %d]', trialColorRGB), ...
         'Interpreter', 'none');
     hold on;
     xline(0, '--', 'Stimulus onset', 'LabelVerticalAlignment', 'bottom');

@@ -97,9 +97,6 @@ if isfield(loadedData, 'pupilSpeedCleaning')
     if previewIncomplete
         assert(analysis.allowIncompleteForPreview, ...
             '欠損区間または長い記録間隔が残っています。');
-        warning('AnalyzePupilWavelets:IncompletePreview', ...
-            ['Session %d: 長い欠損・記録端を確認用に補完します。' ...
-             '補完値は実測ではなく、パワーの解釈には使用しないでください。'], sessionNumber);
     end
 end
 [timeSeconds, resampledPupil, missingFraction, firstTimestampUS] = ...
@@ -176,10 +173,6 @@ else
     end
     titleText = sprintf(['Whole-session wavelet power: Session %d ' ...
         '(solid=stimulus on, dashed=stimulus off)'], result.session);
-end
-
-if result.incompleteDataPreview
-    titleText = [titleText ' - PREVIEW: missing data filled'];
 end
 
 xlabel('Time (m)');

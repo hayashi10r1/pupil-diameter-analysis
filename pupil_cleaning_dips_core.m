@@ -109,6 +109,17 @@ stem = unique_analysis_stem(outputDirectory, name);
 save(fullfile(outputDirectory, [stem '_cleaned.mat']), '-struct', 'data', '-v7.3');
 [leftInterpolated, leftFilled] = interpolateShortGaps(timeSeconds, leftClean, settings.maxInterpolationGapSeconds);
 [rightInterpolated, rightFilled] = interpolateShortGaps(timeSeconds, rightClean, settings.maxInterpolationGapSeconds);
+% 補間後に両眼を統合します。片眼だけ有効なら、その眼の値を使います。
+bilateralInterpolated = nan(size(leftInterpolated));
+bothValid = isfinite(leftInterpolated) & isfinite(rightInterpolated);
+leftOnly = isfinite(leftInterpolated) & ~isfinite(rightInterpolated);
+rightOnly = ~isfinite(leftInterpolated) & isfinite(rightInterpolated);
+bilateralInterpolated(bothValid) = (leftInterpolated(bothValid) + rightInterpolated(bothValid)) / 2;
+bilateralInterpolated(leftOnly) = leftInterpolated(leftOnly);
+bilateralInterpolated(rightOnly) = rightInterpolated(rightOnly);
+% 記録された全サンプル数を分母として、処理の各段階の欠損率を記録します。
+missingSummary = makeMissingSummary(left, right, leftClean, rightClean, ...
+    leftInterpolated, rightInterpolated, leftFilled, rightFilled);
 interpolatedData = data;
 interpolatedData.gazeData.leftPupilDiameterMM = reshape(leftInterpolated, size(data.gazeData.leftPupilDiameterMM));
 interpolatedData.gazeData.rightPupilDiameterMM = reshape(rightInterpolated, size(data.gazeData.rightPupilDiameterMM));
@@ -116,54 +127,103 @@ interpolatedData.pupilSpeedCleaning.leftInterpolated = leftFilled;
 interpolatedData.pupilSpeedCleaning.rightInterpolated = rightFilled;
 interpolatedData.pupilSpeedCleaning.interpolationMethod = 'linear, bounded gaps only';
 interpolatedData.pupilSpeedCleaning.processingStage = 'short_gaps_interpolated';
+interpolatedData.pupilSpeedCleaning.missingSummary = missingSummary;
 save(fullfile(outputDirectory, [stem '_interpolated.mat']), '-struct', 'interpolatedData', '-v7.3');
+writetable(missingSummary, fullfile(outputDirectory, [stem '_missing_summary.csv']));
+writematrix(bilateralInterpolated, ...
+    fullfile(outputDirectory, [stem '_bilateral_interpolated_pupil.csv']));
 diagnostics = table(timeSeconds, left, right, leftClean, rightClean, ...
-    leftInterpolated, rightInterpolated, leftRejected, rightRejected, leftFilled, rightFilled, 'VariableNames', ...
+    leftInterpolated, rightInterpolated, bilateralInterpolated, leftRejected, rightRejected, leftFilled, rightFilled, 'VariableNames', ...
     {'TimeSeconds', 'LeftOriginalMM', 'RightOriginalMM', 'LeftCleanMM', ...
-    'RightCleanMM', 'LeftInterpolatedMM', 'RightInterpolatedMM', ...
+    'RightCleanMM', 'LeftInterpolatedMM', 'RightInterpolatedMM', 'BilateralInterpolatedMM', ...
     'LeftRejected', 'RightRejected', 'LeftInterpolated', 'RightInterpolated'});
 writetable(diagnostics, fullfile(outputDirectory, [stem '_cleaning_details.csv']));
 
+% 振動実験のグラフは秒、無振動実験は従来どおり分で表示します。
+isOscillationExperiment = (isfield(data, 'trialLog') && ~isempty(data.trialLog) && ...
+    isfield(data.trialLog, 'luminanceLevel')) || ...
+    (isfield(data, 'cfg') && isstruct(data.cfg) && isfield(data.cfg, 'modulationHz'));
+if isOscillationExperiment
+    timeDivisor = 1;
+    timeLabel = 'Time (s)';
+else
+    timeDivisor = 60;
+    timeLabel = 'Time (min)';
+end
 figureHandle = figure('Color', 'w', 'Name', ['Pupil outliers: ' settings.method], ...
     'Position', [100 100 1600 800]);
-drawEye(2, 1, timeSeconds, left, leftInterpolated, leftRejected, leftFilled, 'Left pupil', settings.maxInterpolationGapSeconds);
-drawEye(2, 2, timeSeconds, right, rightInterpolated, rightRejected, rightFilled, 'Right pupil', settings.maxInterpolationGapSeconds);
+drawEye(2, 1, timeSeconds, left, leftInterpolated, leftRejected, leftFilled, 'Left pupil', timeDivisor, timeLabel);
+drawEye(2, 2, timeSeconds, right, rightInterpolated, rightRejected, rightFilled, 'Right pupil', timeDivisor, timeLabel);
 exportgraphics(figureHandle, fullfile(outputDirectory, [stem '_cleaning_check.png']), ...
     'Resolution', 200);
 savefig(figureHandle, fullfile(outputDirectory, [stem '_cleaning_check.fig']));
 % 元波形や除外マーカーを重ねず、補間後の左右眼だけを別図に表示します。
 interpolatedFigure = figure('Color', 'w', 'Name', ['Interpolated pupils: ' name], ...
     'Position', [100 100 1600 800]);
-drawInterpolatedEye(2, 1, timeSeconds, leftInterpolated, 'Left pupil', settings.maxInterpolationGapSeconds);
-drawInterpolatedEye(2, 2, timeSeconds, rightInterpolated, 'Right pupil', settings.maxInterpolationGapSeconds);
+drawInterpolatedEye(2, 1, timeSeconds, leftInterpolated, 'Left pupil', settings.maxInterpolationGapSeconds, timeDivisor, timeLabel);
+drawInterpolatedEye(2, 2, timeSeconds, rightInterpolated, 'Right pupil', settings.maxInterpolationGapSeconds, timeDivisor, timeLabel);
 exportgraphics(interpolatedFigure, fullfile(outputDirectory, [stem '_interpolated_pupil.png']), ...
     'Resolution', 200);
 savefig(interpolatedFigure, fullfile(outputDirectory, [stem '_interpolated_pupil.fig']));
+% 補間後に左右眼を統合した波形も、別の図として表示・保存します。
+bilateralFigure = figure('Color', 'w', 'Name', ['Interpolated bilateral pupil: ' name], ...
+    'Position', [100 100 1600 700]);
+drawInterpolatedEye(1, 1, timeSeconds, bilateralInterpolated, ...
+    'Bilateral pupil', settings.maxInterpolationGapSeconds, timeDivisor, timeLabel);
+exportgraphics(bilateralFigure, fullfile(outputDirectory, [stem '_bilateral_interpolated_pupil.png']), ...
+    'Resolution', 200);
+savefig(bilateralFigure, fullfile(outputDirectory, [stem '_bilateral_interpolated_pupil.fig']));
 fprintf('左眼: %d点、右眼: %d点を急変候補として除去しました。\n', ...
     nnz(leftRejected), nnz(rightRejected));
 fprintf('補間点数: 左眼 %d点、右眼 %d点。両眼とも欠損する点: %d点。\n', ...
     nnz(leftFilled), nnz(rightFilled), nnz(~isfinite(leftInterpolated) & ~isfinite(rightInterpolated)));
-if any(~isfinite(leftInterpolated) & ~isfinite(rightInterpolated)) || ...
-        any(diff(timeSeconds) > settings.maxInterpolationGapSeconds)
-    warning('PupilCleaning:IncompleteForWavelets', ...
-        ['両眼欠損または長い記録間隔が残っています。ウェーブレット解析では確認用として' ...
-         '補完されるため、確認図とCSVでデータを確認してください。']);
-end
+fprintf('欠損率の集計（%%、分母は記録されたサンプル数）:\n');
+disp(missingSummary);
 fprintf('保存先: %s\n', outputDirectory);
 end
 
-function drawInterpolatedEye(rows, index, timeSeconds, pupil, label, maxGapSeconds)
+function summary = makeMissingSummary(left, right, leftClean, rightClean, leftAfter, rightAfter, leftFilled, rightFilled)
+% 両眼統合は、両眼とも無効な場合のみ欠損とします。
+n = numel(left);
+original = [~isfinite(left), ~isfinite(right), ~isfinite(left) & ~isfinite(right)];
+afterRemoval = [~isfinite(leftClean), ~isfinite(rightClean), ...
+    ~isfinite(leftClean) & ~isfinite(rightClean)];
+afterInterpolation = [~isfinite(leftAfter), ~isfinite(rightAfter), ...
+    ~isfinite(leftAfter) & ~isfinite(rightAfter)];
+% 両眼統合では片眼だけの補間値を平均に使う場合も補間値を使用したと数えます。
+usesInterpolated = [leftFilled, rightFilled, leftFilled | rightFilled];
+originalCount = sum(original, 1)';
+removedCount = sum(afterRemoval & ~original, 1)';
+removalCount = sum(afterRemoval, 1)';
+recoveredCount = sum(afterRemoval & ~afterInterpolation, 1)';
+interpolationCount = sum(afterInterpolation, 1)';
+usedCount = sum(usesInterpolated, 1)';
+scope = ["Left"; "Right"; "Bilateral"];
+sampleCount = repmat(n, 3, 1);
+summary = table(scope, sampleCount, originalCount, originalCount / n * 100, ...
+    removedCount, removalCount, removalCount / n * 100, recoveredCount, ...
+    interpolationCount, interpolationCount / n * 100, usedCount, usedCount / n * 100, ...
+    'VariableNames', {'Eye', 'RecordedSamples', 'OriginalMissingCount', 'OriginalMissingPercent', ...
+    'NewMissingFromRemoval', 'MissingAfterRemovalCount', 'MissingAfterRemovalPercent', ...
+    'RecoveredByInterpolation', 'MissingAfterInterpolationCount', 'MissingAfterInterpolationPercent', ...
+    'SamplesUsingInterpolatedValue', 'SamplesUsingInterpolatedPercent'});
+end
+
+function drawInterpolatedEye(rows, index, timeSeconds, pupil, label, maxGapSeconds, timeDivisor, timeLabel)
 % 記録サンプル自体がない長い時間間隔では線をつなぎません。
 gapAfter = [diff(timeSeconds) > maxGapSeconds; false];
 positions = (1:numel(timeSeconds))' + [0; cumsum(gapAfter(1:end-1))];
 plotTime = nan(numel(timeSeconds) + nnz(gapAfter), 1);
 plotPupil = nan(size(plotTime));
-plotTime(positions) = timeSeconds / 60;
+plotTime(positions) = timeSeconds / timeDivisor;
 plotPupil(positions) = pupil;
 subplot(rows, 1, index);
 plot(plotTime, plotPupil, 'b-', 'LineWidth', 1);
+if timeDivisor == 1
+    setThirtySecondTicks(timeSeconds);
+end
 grid on;
-xlabel('Time (min)');
+xlabel(timeLabel);
 ylabel('Pupil diameter (mm)');
 title([label ' - after interpolation']);
 end
@@ -234,39 +294,26 @@ info = struct('localMedianMM', baseline, 'localNeighborCount', neighborCount, ..
     'unassessedSamples', nnz(isfinite(pupil) & ~isfinite(baseline)));
 end
 
-function drawEye(rows, index, timeSeconds, raw, clean, rejected, filled, label, maxGapSeconds)
+function drawEye(rows, index, timeSeconds, raw, clean, rejected, filled, label, timeDivisor, timeLabel)
 subplot(rows, 1, index);
-plot(timeSeconds / 60, raw, '-', 'Color', [0.7 0.7 0.7]);
+plot(timeSeconds / timeDivisor, raw, '-', 'Color', [0.7 0.7 0.7]);
 hold on;
-plot(timeSeconds / 60, clean, 'b-');
-plot(timeSeconds(rejected) / 60, raw(rejected), 'r.', 'MarkerSize', 7);
-plot(timeSeconds(filled) / 60, clean(filled), '.', 'Color', [0.90 0.50 0.00], 'MarkerSize', 7);
-% 補間後も欠損する区間と、サンプル自体の時間間隔が長い区間を示します。
-% セッション全体を表示しても見えるよう、範囲だけでなく中央にも線を引きます。
-missing = ~isfinite(clean);
-edges = diff([false; missing; false]);
-starts = find(edges == 1);
-ends = find(edges == -1) - 1;
-gapStarts = timeSeconds(starts);
-gapEnds = timeSeconds(ends);
-longTimeGaps = find(diff(timeSeconds) > maxGapSeconds);
-gapStarts = [gapStarts; timeSeconds(longTimeGaps)];
-gapEnds = [gapEnds; timeSeconds(longTimeGaps + 1)];
-for k = 1:numel(gapStarts)
-    if gapEnds(k) > gapStarts(k)
-        xregion(gapStarts(k) / 60, gapEnds(k) / 60, ...
-            'FaceColor', [0.8 0 0.7], 'FaceAlpha', 0.15, ...
-            'HandleVisibility', 'off');
-    end
-    xline((gapStarts(k) + gapEnds(k)) / 120, '-', ...
-        'Color', [0.8 0 0.7], 'LineWidth', 1.2, 'HandleVisibility', 'off');
+plot(timeSeconds / timeDivisor, clean, 'b-');
+plot(timeSeconds(rejected) / timeDivisor, raw(rejected), 'r.', 'MarkerSize', 7);
+plot(timeSeconds(filled) / timeDivisor, clean(filled), '.', 'Color', [0.90 0.50 0.00], 'MarkerSize', 7);
+if timeDivisor == 1
+    setThirtySecondTicks(timeSeconds);
 end
-plot(NaN, NaN, '-', 'Color', [0.8 0 0.7], 'LineWidth', 1.2);
 grid on;
-xlabel('Time (min)');
+xlabel(timeLabel);
 ylabel('Pupil diameter (mm)');
 title(label);
-legend({'Original', 'After interpolation', 'Rejected', 'Interpolated samples', ...
-    'Unfilled gap / missing timestamps'}, ...
+legend({'Original', 'After interpolation', 'Rejected', 'Interpolated samples'}, ...
     'Location', 'best');
+end
+
+function setThirtySecondTicks(timeSeconds)
+% 記録開始の0秒を起点に、横軸の目盛りを30秒ごとに設定します。
+endSeconds = max(timeSeconds(isfinite(timeSeconds)));
+xticks(0:30:ceil(endSeconds / 30) * 30);
 end

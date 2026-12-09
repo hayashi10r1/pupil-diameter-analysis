@@ -82,7 +82,7 @@ end
 
 function outputDirectory = processOneFile(dataFile, outputDirectory)
 assert(isfile(dataFile), 'Data file not found: %s', dataFile);
-loadedData = load(dataFile, 'gazeData', 'metadata', 'cfg');
+loadedData = load(dataFile, 'gazeData', 'metadata', 'cfg', 'trialLog');
 assert(isfield(loadedData, 'gazeData'), ...
     'The selected file does not contain gazeData.');
 
@@ -95,7 +95,19 @@ assert(~isempty(timestampsUS), '瞳孔データが空です。本番モードの
 
 validTime = isfinite(timestampsUS);
 assert(any(validTime), 'No valid timestamps were found.');
-timeMinutes = (timestampsUS - timestampsUS(find(validTime, 1, 'first'))) ./ (60 * 1e6);
+timeSeconds = (timestampsUS - timestampsUS(find(validTime, 1, 'first'))) ./ 1e6;
+% 振動実験は秒、それ以外は従来どおり分で表示します。
+isOscillationExperiment = (isfield(loadedData, 'trialLog') && ...
+    ~isempty(loadedData.trialLog) && isfield(loadedData.trialLog, 'luminanceLevel')) || ...
+    (isfield(loadedData, 'cfg') && isstruct(loadedData.cfg) && ...
+    isfield(loadedData.cfg, 'modulationHz'));
+if isOscillationExperiment
+    plotTime = timeSeconds;
+    timeLabel = 'Time (s)';
+else
+    plotTime = timeSeconds / 60;
+    timeLabel = 'Time (min)';
+end
 
 % 他の解析と同じく、両眼が有効なら平均し、片眼だけ有効ならその値を使います。
 pupilMM = leftPupilMM;
@@ -125,9 +137,12 @@ writematrix([leftPupilMM, rightPupilMM], ...
 writematrix(pupilMM, fullfile(outputDirectory, [outputStem '_bilateral_pupil_diameter.csv']));
 figureHandle = figure('Color', 'w', 'Name', ['Pupil time series: ' shortName], ...
     'Position', [100 100 1600 700]);
-plot(timeMinutes, pupilMM, '-', 'Color', [0.85 0.25 0.15], 'LineWidth', 1);
+plot(plotTime, pupilMM, '-', 'Color', [0.85 0.25 0.15], 'LineWidth', 1);
+if isOscillationExperiment
+    xticks(0:30:ceil(max(timeSeconds(validTime)) / 30) * 30);
+end
 grid on;
-xlabel('Time (min)');
+xlabel(timeLabel);
 ylabel('Pupil diameter (mm)');
 title(['Bilateral pupil diameter time series: ' shortName extension], 'Interpreter', 'none');
 legend({'Bilateral pupil diameter'}, 'Location', 'best');
